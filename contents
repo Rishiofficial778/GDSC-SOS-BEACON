@@ -1,0 +1,303 @@
+
+/*
+  GDSC EMBEDDED INDUCTION
+  BEGINNER TASK 1
+  SOS BEACON WITH MODE BUTTON
+
+  Board: ESP32 DevKit V1
+
+  LED    -> GPIO 2 (D2)
+  Button -> GPIO 4 (D4)
+  Resistor -> 220 Ohm
+*/
+
+// ---------------------------------
+// 1. PIN CONFIGURATION
+// ---------------------------------
+
+#define LED_PIN 2
+#define BUTTON_PIN 4
+
+
+// ---------------------------------
+// 2. DEFINE OPERATING MODES
+// ---------------------------------
+
+enum Mode {
+  SOS,
+  SLOW_BLINK,
+  FAST_BLINK,
+  LED_OFF
+};
+
+Mode currentMode = SOS;
+
+
+// ---------------------------------
+// 3. LED TIMING STRUCTURE
+// ---------------------------------
+
+struct Step {
+  bool ledState;
+  unsigned long duration;
+};
+
+
+// ---------------------------------
+// 4. SOS MORSE CODE PATTERN
+// ---------------------------------
+
+// Dot = 200 ms
+// Dash = 600 ms
+// Gap between signals = 200 ms
+// Gap between letters = 600 ms
+// Gap before repeating = 1400 ms
+
+const Step sosPattern[] = {
+
+  // Letter S (...)
+  {1, 200},
+  {0, 200},
+  {1, 200},
+  {0, 200},
+  {1, 200},
+  {0, 600},
+
+  // Letter O (---)
+  {1, 600},
+  {0, 200},
+  {1, 600},
+  {0, 200},
+  {1, 600},
+  {0, 600},
+
+  // Letter S (...)
+  {1, 200},
+  {0, 200},
+  {1, 200},
+  {0, 200},
+  {1, 200},
+  {0, 1400}
+};
+
+
+// ---------------------------------
+// 5. SLOW BLINK PATTERN
+// ---------------------------------
+
+const Step slowPattern[] = {
+  {1, 1000},
+  {0, 1000}
+};
+
+
+// ---------------------------------
+// 6. FAST BLINK PATTERN
+// ---------------------------------
+
+const Step fastPattern[] = {
+  {1, 200},
+  {0, 200}
+};
+
+
+// ---------------------------------
+// 7. OFF PATTERN
+// ---------------------------------
+
+const Step offPattern[] = {
+  {0, 1000}
+};
+
+
+// ---------------------------------
+// 8. PATTERN CONTROL VARIABLES
+// ---------------------------------
+
+const Step* activePattern = sosPattern;
+
+int patternLength =
+  sizeof(sosPattern) / sizeof(sosPattern[0]);
+
+int stepIndex = 0;
+
+unsigned long previousMillis = 0;
+
+
+// ---------------------------------
+// 9. BUTTON DEBOUNCING VARIABLES
+// ---------------------------------
+
+int lastButtonReading = HIGH;
+int stableButtonState = HIGH;
+
+unsigned long lastDebounceTime = 0;
+
+const unsigned long debounceDelay = 35;
+
+
+// ---------------------------------
+// 10. FUNCTION TO CHANGE MODE
+// ---------------------------------
+
+void setMode(Mode newMode) {
+
+  currentMode = newMode;
+
+  stepIndex = 0;
+
+  previousMillis = millis();
+
+  switch (currentMode) {
+
+    case SOS:
+
+      activePattern = sosPattern;
+
+      patternLength =
+        sizeof(sosPattern) / sizeof(sosPattern[0]);
+
+      Serial.println("MODE: SOS");
+
+      break;
+
+
+    case SLOW_BLINK:
+
+      activePattern = slowPattern;
+
+      patternLength =
+        sizeof(slowPattern) / sizeof(slowPattern[0]);
+
+      Serial.println("MODE: SLOW BLINK");
+
+      break;
+
+
+    case FAST_BLINK:
+
+      activePattern = fastPattern;
+
+      patternLength =
+        sizeof(fastPattern) / sizeof(fastPattern[0]);
+
+      Serial.println("MODE: FAST BLINK");
+
+      break;
+
+
+    case LED_OFF:
+
+      activePattern = offPattern;
+
+      patternLength =
+        sizeof(offPattern) / sizeof(offPattern[0]);
+
+      Serial.println("MODE: OFF");
+
+      break;
+  }
+
+  digitalWrite(LED_PIN, activePattern[0].ledState);
+}
+
+
+// ---------------------------------
+// 11. FUNCTION TO CHECK BUTTON
+// ---------------------------------
+
+void checkButton() {
+
+  int reading = digitalRead(BUTTON_PIN);
+
+  if (reading != lastButtonReading) {
+
+    lastDebounceTime = millis();
+
+  }
+
+  if (millis() - lastDebounceTime > debounceDelay) {
+
+    if (reading != stableButtonState) {
+
+      stableButtonState = reading;
+
+      // LOW means button is pressed
+      if (stableButtonState == LOW) {
+
+        // Move to next mode
+        Mode nextMode =
+          (Mode)((currentMode + 1) % 4);
+
+        setMode(nextMode);
+
+      }
+    }
+  }
+
+  lastButtonReading = reading;
+}
+
+
+// ---------------------------------
+// 12. FUNCTION TO UPDATE LED
+// ---------------------------------
+
+void updateLED() {
+
+  unsigned long currentMillis = millis();
+
+  if (currentMillis - previousMillis >=
+      activePattern[stepIndex].duration) {
+
+    previousMillis = currentMillis;
+
+    stepIndex++;
+
+    // Repeat pattern when completed
+    if (stepIndex >= patternLength) {
+
+      stepIndex = 0;
+
+    }
+
+    digitalWrite(
+      LED_PIN,
+      activePattern[stepIndex].ledState
+    );
+
+  }
+}
+
+
+// ---------------------------------
+// 13. SETUP FUNCTION
+// ---------------------------------
+
+void setup() {
+
+  pinMode(LED_PIN, OUTPUT);
+
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  Serial.begin(115200);
+
+  // Start with SOS mode
+  setMode(SOS);
+
+}
+
+
+// ---------------------------------
+// 14. MAIN LOOP
+// ---------------------------------
+
+void loop() {
+
+  // Check button continuously
+  checkButton();
+
+  // Update LED without delay()
+  updateLED();
+
+}
